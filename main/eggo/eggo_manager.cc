@@ -206,6 +206,7 @@ void EggoManager::Initialize(i2c_master_bus_handle_t i2c_bus,
     // Semaphores synchronizing double-buffered Core 1 Render <-> Core 1 QSPI Present
     blit_ready_sem_ = xSemaphoreCreateBinary();
     blit_done_sem_ = xSemaphoreCreateBinary();
+    shot_done_sem_ = xSemaphoreCreateBinary();
     xSemaphoreGive(blit_done_sem_);
 
     auto cfg = SettingsStore::GetInstance().GetConfig();
@@ -728,6 +729,19 @@ void EggoManager::TriggerRehatch() {
     });
 }
 
+void EggoManager::PreviewHatching() {
+    PostAction([this]() {
+        if (dnd_asleep_.load()) WakeFromSleep();
+        if (active_toy_ != nullptr) {
+            active_toy_->onExit();
+            active_toy_ = nullptr;
+        }
+        screen_state_ = EggoScreenState::STATE_HATCHING;
+        active_toy_id_ = "hatching";
+        hatching_view_.Reset();
+    });
+}
+
 void EggoManager::OnPhysicalButtonShortPress() {
     PostAction([this]() {
         if (dnd_asleep_.load()) {
@@ -1040,6 +1054,18 @@ std::string EggoManager::GetGravityPreset() const {
 std::string EggoManager::GetLanIp() const {
     std::lock_guard<std::mutex> lock(state_mutex_);
     return lan_ip_;
+}
+
+bool EggoManager::CaptureScreenshot(uint16_t* dst_rgb565, uint32_t timeout_ms) {
+    if (dst_rgb565 == nullptr || shot_done_sem_ == nullptr) return false;
+    std::lock_guard<std::mutex> lock(shot_mutex_);
+    xSemaphoreTake(shot_done_sem_, 0);
+    shot_dst_.store(dst_rgb565, std::memory_order_release);
+    bool ok = (xSemaphoreTake(shot_done_sem_, pdMS_TO_TICKS(timeout_ms)) == pdTRUE);
+    if (!ok) {
+        shot_dst_.store(nullptr, std::memory_order_release);
+    }
+    return ok;
 }
 
 void EggoManager::EnterSleep(bool from_face_down) {
@@ -1866,6 +1892,13 @@ void EggoManager::Core1Loop() {
 
             RenderToastOverlay(canvas);
             RenderFpsOverlay(canvas);
+            if (uint16_t* shot = shot_dst_.exchange(nullptr, std::memory_order_acq_rel);
+                shot != nullptr) {
+                std::memcpy(shot, target_buf, kScreenWidth * kScreenHeight * sizeof(uint16_t));
+                if (shot_done_sem_ != nullptr) {
+                    xSemaphoreGive(shot_done_sem_);
+                }
+            }
             int64_t r1 = esp_timer_get_time();
             last_render_ms_.store(static_cast<float>(r1 - r0) * 0.001f, std::memory_order_relaxed);
 

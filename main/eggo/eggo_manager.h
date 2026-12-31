@@ -77,9 +77,11 @@ public:
     void CycleBrightness();
     void RequestSleep();
     void TriggerRehatch();
+    void PreviewHatching();
     void ShowToast(const std::string& msg, float duration_s = 1.6f);
 
     // Status queries for Eggo Studio
+    bool CaptureScreenshot(uint16_t* dst_rgb565, uint32_t timeout_ms = 800);
     std::vector<ToyMeta> GetAllToyMetas() const;
     std::string GetActiveToyId() const;
     std::string GetGravityPreset() const;
@@ -160,6 +162,9 @@ private:
     std::atomic<uint8_t> front_rot_{kDefaultBootRot};
     SemaphoreHandle_t blit_ready_sem_ = nullptr;
     SemaphoreHandle_t blit_done_sem_ = nullptr;
+    SemaphoreHandle_t shot_done_sem_ = nullptr;
+    std::mutex shot_mutex_;
+    std::atomic<uint16_t*> shot_dst_{nullptr};
     bool lvgl_hidden_ = false;
     float boot_splash_elapsed_s_ = 0.0f;
     bool boot_splash_active_ = true;

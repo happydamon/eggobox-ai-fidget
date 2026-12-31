@@ -5,6 +5,7 @@
 #include "eggo/settings_store.h"
 
 #include <cJSON.h>
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <mdns.h>
 #include <algorithm>
@@ -477,6 +478,7 @@ void EggoWebServer::Start() {
     reg("/api/wheel", HTTP_GET, HandleGetWheel);
     reg("/api/wheel", HTTP_POST, HandlePostWheel);
     reg("/api/action", HTTP_POST, HandlePostAction);
+    reg("/api/screenshot", HTTP_GET, HandleGetScreenshot);
 
     if (!mdns_started_) {
         if (mdns_init() == ESP_OK) {
@@ -646,6 +648,22 @@ esp_err_t EggoWebServer::HandlePostAction(httpd_req_t* req) {
         if (a == "rehatch") {
             EggoManager::GetInstance().TriggerRehatch();
             ok = true;
+        } else if (a == "preview_hatching") {
+            EggoManager::GetInstance().PreviewHatching();
+            ok = true;
+        } else if (a == "set_mood") {
+            auto* m = cJSON_GetObjectItem(root, "mood");
+            if (cJSON_IsString(m)) {
+                ok = EggoManager::GetInstance().SetPetMood(m->valuestring, 6000);
+            }
+        } else if (a == "interact") {
+            auto* sub = cJSON_GetObjectItem(root, "cmd");
+            auto* val = cJSON_GetObjectItem(root, "value");
+            if (cJSON_IsString(sub)) {
+                std::string dummy;
+                ok = EggoManager::GetInstance().InteractWithToy(
+                    sub->valuestring, cJSON_IsNumber(val) ? val->valueint : 1, dummy);
+            }
         } else if (a == "gravity") {
             auto* preset = cJSON_GetObjectItem(root, "preset");
             if (cJSON_IsString(preset)) {
@@ -663,6 +681,32 @@ esp_err_t EggoWebServer::HandlePostAction(httpd_req_t* req) {
     }
     cJSON_Delete(root);
     return SendJson(req, ok ? R"({"ok":true})" : R"({"ok":false})");
+}
+
+esp_err_t EggoWebServer::HandleGetScreenshot(httpd_req_t* req) {
+    constexpr size_t kTotalBytes = kScreenWidth * kScreenHeight * sizeof(uint16_t);
+    uint16_t* snap = static_cast<uint16_t*>(
+        heap_caps_malloc(kTotalBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (snap == nullptr) {
+        return SendJson(req, R"({"ok":false,"error":"oom"})", "503 Service Unavailable");
+    }
+    if (!EggoManager::GetInstance().CaptureScreenshot(snap, 1000)) {
+        heap_caps_free(snap);
+        return SendJson(req, R"({"ok":false,"error":"timeout"})", "503 Service Unavailable");
+    }
+    httpd_resp_set_type(req, "application/octet-stream");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    constexpr size_t kChunk = 16384;
+    const char* ptr = reinterpret_cast<const char*>(snap);
+    esp_err_t err = ESP_OK;
+    for (size_t off = 0; off < kTotalBytes; off += kChunk) {
+        size_t len = std::min(kChunk, kTotalBytes - off);
+        err = httpd_resp_send_chunk(req, ptr + off, static_cast<ssize_t>(len));
+        if (err != ESP_OK) break;
+    }
+    heap_caps_free(snap);
+    if (err != ESP_OK) return err;
+    return httpd_resp_send_chunk(req, nullptr, 0);
 }
 
 }  // namespace eggo

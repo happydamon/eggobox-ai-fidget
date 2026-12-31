@@ -22,6 +22,7 @@ private:
     static esp_err_t HandleGetWheel(httpd_req_t* req);
     static esp_err_t HandlePostWheel(httpd_req_t* req);
     static esp_err_t HandlePostAction(httpd_req_t* req);
+    static esp_err_t HandleGetScreenshot(httpd_req_t* req);
 
     httpd_handle_t server_ = nullptr;
     bool mdns_started_ = false;
