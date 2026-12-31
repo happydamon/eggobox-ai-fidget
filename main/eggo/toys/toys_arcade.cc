@@ -664,12 +664,23 @@ public:
         hint_amt_ = 0.0f;
     }
 
-    bool onMcpCommand(const std::string& cmd, const cJSON* /*params*/) override {
+    bool onMcpCommand(const std::string& cmd, const cJSON* params) override {
         if (cmd == "reset") {
             ResetGame();
             recenter_req_ = true;
             AudioSfxService::GetInstance().Play(SfxType::RATCHET_TICK, 1);
             return true;
+        }
+        if (cmd == "move") {
+            int dir = 0;
+            if (params != nullptr) {
+                auto* v = cJSON_GetObjectItem(params, "value");
+                if (cJSON_IsNumber(v)) dir = v->valueint;
+            }
+            if (dir >= 0 && dir <= 3) {
+                TryMove(dir);
+                return true;
+            }
         }
         return false;
     }

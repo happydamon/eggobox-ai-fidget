@@ -531,7 +531,8 @@ bool EggoManager::InteractWithToy(const std::string& action, int value, std::str
         out_reply = "已执行互动指令：" + action;
         return true;
     }
-    if (action == "reset" || action == "toggle_pause" || action == "shake_stun") {
+    if (action == "reset" || action == "toggle_pause" || action == "shake_stun" ||
+        action == "move") {
         PostAction([this, action, value]() {
             if (active_toy_ != nullptr) {
                 cJSON* p = cJSON_CreateObject();
