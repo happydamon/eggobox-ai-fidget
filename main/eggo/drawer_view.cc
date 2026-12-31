@@ -1062,9 +1062,9 @@ void DrawerView::Render(Canvas480& fb, const std::vector<std::string>& ordered_i
         float t = std::min(1.0f, d / kFisheyeR);
         float u = t * t * (3.0f - 2.0f * t);
         float scale = 1.04f - 0.42f * u;  // Big lush 125px center bubble -> smooth watchOS fisheye!
-        float af = (1.0f - 0.48f * u) * open_fade_;
+        float af = (1.0f - 0.14f * u) * open_fade_;
         if (d > kFisheyeR) {
-            af *= std::max(0.0f, 1.0f - (d - kFisheyeR) / (kCullR - kFisheyeR));
+            af *= std::max(0.25f, 1.0f - (d - kFisheyeR) / (kCullR - kFisheyeR));
         }
         uint8_t alpha = static_cast<uint8_t>(std::clamp(af * 255.0f, 0.0f, 255.0f));
         if (alpha <= 4) continue;
